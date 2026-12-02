@@ -1,6 +1,10 @@
 // Expo config. Google Maps on Android needs an API key:
 //   GOOGLE_MAPS_API_KEY=xxxx npx expo run:android   (or set it as an EAS secret)
 // iOS uses Apple Maps and needs no key.
+
+// Paste the project ID that `eas init` prints between the quotes.
+const EAS_PROJECT_ID = '';
+
 module.exports = {
   expo: {
     name: 'Hide & Seek: Infection',
@@ -57,6 +61,7 @@ module.exports = {
     ],
     extra: {
       serverUrl: process.env.EXPO_PUBLIC_SERVER_URL,
+      ...(EAS_PROJECT_ID ? { eas: { projectId: EAS_PROJECT_ID } } : {}),
     },
   },
 };
