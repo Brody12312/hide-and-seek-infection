@@ -76,7 +76,12 @@ export function HomeScreen() {
           />
         </View>
 
-        {!connected && <Text style={styles.offline}>Connecting to server…</Text>}
+        {!connected && (
+          <Text style={styles.offline}>
+            Connecting to server…{'\n'}
+            <Text style={styles.offlineHint}>A free server can take up to a minute to wake up.</Text>
+          </Text>
+        )}
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -96,4 +101,5 @@ const styles = StyleSheet.create({
   line: { flex: 1, height: 1, backgroundColor: colors.cardBorder },
   or: { color: colors.muted, fontSize: 12 },
   offline: { color: colors.warning, textAlign: 'center' },
+  offlineHint: { color: colors.muted, fontSize: 12 },
 });

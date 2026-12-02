@@ -32,17 +32,31 @@ npm start          # listens on :3000
 npm test           # game logic + end-to-end socket tests
 ```
 
-For real games, deploy it somewhere public with HTTPS (Render, Railway, Fly.io, a VPS…). A `Dockerfile` is included.
+### Free hosting on Render
+1. Sign up at **render.com** with your GitHub account (free, no card needed).
+2. **New → Blueprint**, pick this repo, click **Apply**. It reads `render.yaml` and deploys `server/`.
+3. Copy the URL it gives you (e.g. `https://hide-and-seek-server-xxxx.onrender.com`) and open `<url>/health` to check it says `"ok": true`.
+4. Copy `app/.env.example` to `app/.env.local` and put that URL in it.
+
+Free-plan limits: the server sleeps after ~15 minutes with nobody connected and takes up to a minute to wake on the
+first connection (the app reconnects automatically). Games are kept in memory, so a sleep or redeploy clears them —
+it only sleeps when nobody is connected, so games in progress are fine.
+
+Prefer something else? Railway, Fly.io or any VPS work too; a `Dockerfile` is included.
 Everything is kept in memory, so a single instance is enough for many simultaneous games.
 
 ## 2. Run the app
 
-`react-native-maps` and background location need a **development build** (Expo Go works for a quick look, but background tracking won't).
+**Free, no Mac, no Apple fee — Expo Go:** install *Expo Go* from the App Store / Play Store, then run
+`npx expo start --tunnel` in `app/` and scan the QR code. Everything works except tracking with the screen locked
+(keep the app open while playing).
+
+For locked-screen tracking you need a **development build**:
 
 ```bash
 cd app
 npm install
-export EXPO_PUBLIC_SERVER_URL=https://your-server.example.com   # or http://<your-computer-LAN-IP>:3000 for local testing
+cp .env.example .env.local    # then edit it to point at your server
 export GOOGLE_MAPS_API_KEY=your-android-maps-key                 # Android only; iOS uses Apple Maps
 npx expo run:ios       # needs a Mac with Xcode
 npx expo run:android   # needs Android Studio / SDK
