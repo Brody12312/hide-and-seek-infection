@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Vibration } from 'react-native';
+import { Vibration } from 'react-native';
 import { io, Socket } from 'socket.io-client';
 import { SERVER_URL } from './config';
 import {
@@ -33,6 +33,8 @@ interface GameContextValue {
   startGame(): Promise<void>;
   tag(targetId: string): Promise<void>;
   surrender(): Promise<void>;
+  /** After being tagged: Yes -> 'hunter', No -> 'spectator' */
+  chooseRole(choice: 'hunter' | 'spectator'): Promise<void>;
   endGame(): Promise<void>;
   backToLobby(): Promise<void>;
 }
@@ -128,9 +130,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         Vibration.vibrate([0, 250, 120, 250]);
         flash(role === 'hunter' ? '📡 PING! Every hider\'s location just updated.' : '📡 You were just pinged! Hunters can see where you are.');
       });
-      socket.on('you_were_found', ({ by }: { by?: string }) => {
+      socket.on('you_were_found', () => {
+        // The "become hunter?" prompt is shown by GameScreen whenever my role is 'tagged'.
         Vibration.vibrate([0, 600, 200, 600]);
-        Alert.alert('You were found! 🧟', `${by ?? 'A hunter'} got you. You're a hunter now — go find the others!`);
       });
     })();
     return () => {
@@ -227,6 +229,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       startGame: () => simple('start_game')(),
       tag: (targetId) => simple('tag')({ targetId }),
       surrender: () => simple('surrender')(),
+      chooseRole: (choice) => simple('choose_role')({ choice }),
       endGame: () => simple('end_game')(),
       backToLobby: () => simple('back_to_lobby')(),
     }),

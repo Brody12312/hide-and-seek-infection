@@ -1,4 +1,4 @@
-export type Role = 'hunter' | 'hider';
+export type Role = 'hunter' | 'hider' | 'tagged' | 'spectator';
 export type Status = 'lobby' | 'headstart' | 'playing' | 'ended';
 
 export interface Loc {
@@ -48,10 +48,10 @@ export interface GameState {
   status: Status;
   settings: Settings;
   hostId: string;
-  me: { id: string; name: string; role: Role | null; foundAt: number | null } | null;
+  me: { id: string; name: string; role: Role | null; foundAt: number | null; foundByName: string | null } | null;
   players: PlayerView[];
   expectedHunters: number;
-  counts: { total: number; hunters: number; hiders: number };
+  counts: { total: number; hunters: number; hiders: number; spectators: number };
   startedAt: number | null;
   huntStartsAt: number | null;
   nextPingAt: number | null;

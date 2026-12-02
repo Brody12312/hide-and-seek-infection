@@ -48,6 +48,10 @@ test('end-to-end: create, join, start, ping, tag, finish', async () => {
     assert.ok(tag.ok, tag.error);
     await new Promise((r) => setTimeout(r, 150));
     assert.equal(hunterSock.last.status, 'ended');
+    assert.equal(hiderSock.last.me.role, 'tagged');
+    assert.ok((await emit(hiderSock, 'choose_role', { choice: 'spectator' })).ok);
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(hiderSock.last.me.role, 'spectator');
     assert.ok(hunterSock.last.results);
 
     // reconnect with token

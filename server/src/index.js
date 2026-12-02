@@ -65,11 +65,13 @@ function broadcastState(room) {
 function handleLocation(room, playerId, loc) {
   const p = room.updateLocation(playerId, loc);
   if (!p) return;
-  // Hunters can see their fellow hunters live; nobody sees hiders except at pings.
+  // Hunters (and spectators) see hunters live; nobody sees hiders except at pings.
   if (p.role === 'hunter' && room.status !== 'lobby') {
     const payload = { id: p.id, ...p.location };
-    for (const h of room.hunters()) {
-      if (h.id !== p.id) io.to(playerChannel(room.code, h.id)).emit('teammate', payload);
+    for (const h of room.players.values()) {
+      if (h.id !== p.id && (h.role === 'hunter' || h.role === 'spectator')) {
+        io.to(playerChannel(room.code, h.id)).emit('teammate', payload);
+      }
     }
   }
 }
@@ -193,6 +195,15 @@ io.on('connection', (socket) => {
     wrap(() => {
       const room = currentRoom();
       room.surrender(socket.data.playerId);
+      broadcastState(room);
+    }),
+  );
+
+  socket.on(
+    'choose_role',
+    wrap(({ choice }) => {
+      const room = currentRoom();
+      room.chooseAfterTag(socket.data.playerId, choice);
       broadcastState(room);
     }),
   );

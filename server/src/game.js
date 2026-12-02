@@ -277,15 +277,24 @@ export class Room {
   }
 
   markFound(target, hunter, now) {
-    target.role = 'hunter'; // infection: the found hider joins the hunters
+    // The tag always counts. The player is now 'tagged' until they choose
+    // to become a hunter (Yes) or a spectator (No) — see chooseAfterTag().
+    target.role = 'tagged';
     target.foundAt = now;
     target.foundBy = hunter ? hunter.id : null;
-    this.log(
-      hunter ? `${hunter.name} found ${target.name}! They're now a hunter.` : `${target.name} was caught! They're now a hunter.`,
-      now,
-    );
+    this.log(hunter ? `${hunter.name} tagged ${target.name}!` : `${target.name} was caught!`, now);
     this.touch(now);
     this.checkGameOver(now);
+  }
+
+  /** After being tagged: choice 'hunter' (Yes) or 'spectator' (No). */
+  chooseAfterTag(playerId, choice, now = Date.now()) {
+    const p = this.players.get(playerId);
+    if (!p || p.role !== 'tagged') throw new GameError('You have not been tagged');
+    if (choice !== 'hunter' && choice !== 'spectator') throw new GameError('Invalid choice');
+    p.role = choice;
+    this.log(choice === 'hunter' ? `${p.name} joined the hunters 🧟` : `${p.name} is now spectating 👻`, now);
+    this.touch(now);
   }
 
   checkGameOver(now = Date.now()) {
@@ -370,7 +379,8 @@ export class Room {
    */
   viewFor(playerId, now = Date.now()) {
     const me = this.players.get(playerId);
-    const isHunter = me?.role === 'hunter';
+    // Hunters and spectators see pinged hiders and live hunters; hiders/tagged see nobody.
+    const isHunter = me?.role === 'hunter' || me?.role === 'spectator';
     const hunting = this.status === 'playing';
     const players = [...this.players.values()].map((p) => {
       const base = {
@@ -392,13 +402,22 @@ export class Room {
       status: this.status,
       settings: this.settings,
       hostId: this.hostId,
-      me: me ? { id: me.id, name: me.name, role: this.status === 'lobby' ? null : me.role, foundAt: me.foundAt } : null,
+      me: me
+        ? {
+            id: me.id,
+            name: me.name,
+            role: this.status === 'lobby' ? null : me.role,
+            foundAt: me.foundAt,
+            foundByName: me.foundBy ? this.players.get(me.foundBy)?.name ?? null : null,
+          }
+        : null,
       players,
       expectedHunters: hunterCountFor(this.players.size),
       counts: {
         total: this.players.size,
         hunters: this.hunters().length,
         hiders: this.hiders().length,
+        spectators: [...this.players.values()].filter((p) => p.role === 'spectator').length,
       },
       startedAt: this.startedAt,
       huntStartsAt: this.huntStartsAt,

@@ -6,8 +6,11 @@ A real-world, GPS-based hide-and-seek game for **iOS and Android** (one Expo / R
 - Someone creates a game and gets a random **6-digit code**; everyone else joins with it.
 - **Hunters:** 1 per 10 players (1–10 → 1 hunter, 11–20 → 2, 21–30 → 3, …), picked at random at start.
 - Hiders get a **head start**. When it ends, and then every **ping interval**, hunters receive every hider's **exact GPS location** on their map (with an accuracy circle). Hiders get a buzz + banner each time they're pinged.
-- **Infection:** a hunter gets within the **tag distance** (checked against both players' *live* GPS on the server) and presses **Tag** → that hider becomes a hunter. Hiders also have an "I've been caught" button as a fallback.
-- Hunters see their fellow hunters live on the map. Hiders never see anyone.
+- **Tagging:** a hunter gets within the **tag distance** (checked against both players' *live* GPS on the server) and presses **Tag**. Hiders also have an "I've been caught" button as a fallback.
+- **Become spectator/hunter?** The tagged player's phone shows *"You got tagged, become spectator/hunter?"*
+  - **Yes** → they join the hunters (infection) and can tag others.
+  - **No** → they become a **spectator**: they watch the same map as the hunters (pings + live hunters) but can't tag.
+- Hunters and spectators see the hunters live on the map. Hiders never see anyone.
 - The game ends when **every hider has been found**. The results screen shows the best hider, survival times and top hunters; the host can replay with the same code.
 - Background location keeps tracking you with the phone locked (needs "Always" permission).
 - Rejoins automatically if the app is closed or the network drops.
@@ -64,7 +67,7 @@ Change the bundle ID / package name in `app/app.config.js` before publishing.
 2. Others enter the code and **Join**. The lobby shows players and how many hunters there'll be.
 3. Host taps **Start**. Roles are revealed. Hiders run during the head start.
 4. Hunters get pings with exact locations, go find people, get within range and tap **Tag**.
-5. Tagged hiders become hunters. Last one standing wins.
+5. Tagged hiders choose: **Yes** to become a hunter, **No** to spectate. The game ends when no hiders are left.
 
 ## Notes / limits
 - GPS is typically accurate to 5–15 m outdoors and worse indoors; tagging allows a little slack based on reported accuracy (capped at 15 m).

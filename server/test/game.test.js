@@ -81,8 +81,12 @@ test('pings, tagging, infection, game over', () => {
   assert.throws(() => r.tag(hunter.id, hiders[1].id, 41_000), /Too far/);
   // close enough -> infection
   r.tag(hunter.id, hiders[0].id, 41_000);
-  assert.equal(hiders[0].role, 'hunter');
+  assert.equal(hiders[0].role, 'tagged'); // waiting for their Yes/No
   assert.equal(r.status, 'playing');
+  assert.throws(() => r.tag(hunter.id, hiders[0].id, 41_000), /not hiding/);
+  assert.throws(() => r.chooseAfterTag(hiders[1].id, 'hunter'), /not been tagged/);
+  r.chooseAfterTag(hiders[0].id, 'hunter', 41_500); // "Yes"
+  assert.equal(hiders[0].role, 'hunter');
 
   // new hunter sees fellow hunter live
   const nv = r.viewFor(hiders[0].id, 41_000);
@@ -112,4 +116,26 @@ test('cannot join game in progress', () => {
   assert.throws(() => r.addPlayer({ id: 'newbie-123', name: 'N', token: 'z' }), /in progress/);
   // but an existing player can rejoin
   assert.ok(r.addPlayer({ id: 'player-1x', name: 'P1', token: 't1' }));
+});
+
+test('tagged player who picks "No" becomes a spectator', () => {
+  const r = makeRoom(4, 0);
+  r.updateSettings('player-0x', { headStartSec: 0 });
+  r.start('player-0x', 0);
+  r.doPing(0);
+  const [hunter] = r.hunters();
+  const [a, b] = r.hiders();
+  r.updateLocation(hunter.id, { lat: 10, lng: 10, accuracy: 3 }, 1);
+  r.updateLocation(a.id, { lat: 10, lng: 10.00002, accuracy: 3 }, 1);
+  r.tag(hunter.id, a.id, 2);
+  // a tagged player sees no hider locations while deciding
+  assert.equal(r.viewFor(a.id, 2).lastPing.hiders, undefined);
+  r.chooseAfterTag(a.id, 'spectator', 3);
+  assert.equal(a.role, 'spectator');
+  assert.equal(r.viewFor(a.id, 3).counts.spectators, 1);
+  // spectators can watch the map but cannot tag
+  assert.ok(Array.isArray(r.viewFor(a.id, 3).lastPing.hiders));
+  r.updateLocation(b.id, { lat: 10, lng: 10.00002, accuracy: 3 }, 4);
+  assert.throws(() => r.tag(a.id, b.id, 4), /Only hunters/);
+  assert.throws(() => r.chooseAfterTag(a.id, 'hunter', 5), /not been tagged/);
 });

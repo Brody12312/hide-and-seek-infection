@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import MapView, { Circle, Marker, PROVIDER_DEFAULT, PROVIDER_GOOGLE } from 'react-native-maps';
 import { Button } from '../components/Button';
 import { useGame, useNow } from '../GameContext';
@@ -11,15 +11,20 @@ import type { GameState } from '../types';
 const PROVIDER = Platform.OS === 'android' ? PROVIDER_GOOGLE : PROVIDER_DEFAULT;
 
 export function GameScreen({ game }: { game: GameState }) {
-  const { myLocation, teammates, clockOffset, banner, tag, surrender, endGame, backgroundEnabled, connected, locationDenied } = useGame();
+  const { myLocation, teammates, clockOffset, banner, tag, surrender, chooseRole, endGame, backgroundEnabled, connected, locationDenied } = useGame();
   const now = useNow(clockOffset);
   const mapRef = useRef<MapView>(null);
   const [tagging, setTagging] = useState<string | null>(null);
+  const [choosing, setChoosing] = useState<'hunter' | 'spectator' | null>(null);
   const [listOpen, setListOpen] = useState(true);
   const centeredOnce = useRef(false);
 
   const me = game.me!;
   const isHunter = me.role === 'hunter';
+  const isSpectator = me.role === 'spectator';
+  const isTagged = me.role === 'tagged';
+  const canSeeMap = isHunter || isSpectator; // spectators watch the same map, but can't tag
+  const taggedBy = me.foundByName;
   const isHost = game.hostId === me.id;
   const headstart = game.status === 'headstart';
 
@@ -50,8 +55,8 @@ export function GameScreen({ game }: { game: GameState }) {
   // When a new ping lands, zoom the hunter's map to show everyone.
   const lastPingAt = game.lastPing?.at;
   useEffect(() => {
-    if (isHunter && lastPingAt) fitAll();
-  }, [lastPingAt, isHunter]);
+    if (canSeeMap && lastPingAt) fitAll();
+  }, [lastPingAt, canSeeMap]);
 
   function fitAll() {
     const coords = pinged.map((h) => ({ latitude: h.lat, longitude: h.lng }));
@@ -84,7 +89,7 @@ export function GameScreen({ game }: { game: GameState }) {
   }
 
   function confirmSurrender() {
-    Alert.alert('Were you found?', 'Only press this if a hunter caught you in person. You will become a hunter.', [
+    Alert.alert('Were you found?', 'Only press this if a hunter caught you in person. You will then choose to hunt or spectate.', [
       { text: 'Cancel', style: 'cancel' },
       { text: "Yes, I'm caught", style: 'destructive', onPress: () => surrender().catch((e) => Alert.alert('Oops', e.message)) },
     ]);
@@ -101,7 +106,19 @@ export function GameScreen({ game }: { game: GameState }) {
   const timerTarget = headstart ? game.huntStartsAt : game.nextPingAt;
   const remaining = timerTarget ? timerTarget - now : 0;
   const pingAge = game.lastPing ? now - game.lastPing.at : null;
-  const roleColor = isHunter ? colors.hunter : colors.hider;
+  const roleColor = isHunter ? colors.hunter : isSpectator ? colors.muted : isTagged ? colors.warning : colors.hider;
+  const roleLabel = isHunter ? '🧟 HUNTER' : isSpectator ? '👻 SPECTATOR' : isTagged ? '🎯 TAGGED' : '🫣 HIDER';
+
+  async function choose(choice: 'hunter' | 'spectator') {
+    setChoosing(choice);
+    try {
+      await chooseRole(choice);
+    } catch (e) {
+      Alert.alert('Oops', (e as Error).message);
+    } finally {
+      setChoosing(null);
+    }
+  }
 
   return (
     <View style={styles.flex}>
@@ -119,7 +136,7 @@ export function GameScreen({ game }: { game: GameState }) {
             : undefined
         }
       >
-        {isHunter &&
+        {canSeeMap &&
           pinged.map((h) => (
             <React.Fragment key={h.id}>
               <Marker
@@ -136,13 +153,13 @@ export function GameScreen({ game }: { game: GameState }) {
               />
             </React.Fragment>
           ))}
-        {isHunter &&
+        {canSeeMap &&
           fellowHunters.map((p) => (
             <Marker
               key={p.id}
               coordinate={{ latitude: teammates[p.id].lat, longitude: teammates[p.id].lng }}
               title={`🧟 ${p.name}`}
-              description="Fellow hunter (live)"
+              description={isSpectator ? 'Hunter (live)' : 'Fellow hunter (live)'}
               pinColor="orange"
             />
           ))}
@@ -160,7 +177,7 @@ export function GameScreen({ game }: { game: GameState }) {
       <View style={styles.hud} pointerEvents="box-none">
         <View style={styles.hudRow}>
           <View style={[styles.roleBadge, { backgroundColor: roleColor }]}>
-            <Text style={styles.roleText}>{isHunter ? '🧟 HUNTER' : '🫣 HIDER'}</Text>
+            <Text style={styles.roleText}>{roleLabel}</Text>
           </View>
           <View style={styles.counts}>
             <Text style={[styles.countText, { color: colors.hider }]}>{game.counts.hiders} hiding</Text>
@@ -193,7 +210,7 @@ export function GameScreen({ game }: { game: GameState }) {
 
       {/* ---------- map buttons ---------- */}
       <View style={styles.mapButtons}>
-        {isHunter && pinged.length > 0 && (
+        {canSeeMap && pinged.length > 0 && (
           <Pressable style={styles.mapBtn} onPress={fitAll}>
             <Text style={styles.mapBtnText}>👥</Text>
           </Pressable>
@@ -205,7 +222,9 @@ export function GameScreen({ game }: { game: GameState }) {
 
       {/* ---------- bottom panel ---------- */}
       <View style={styles.panel}>
-        {isHunter ? (
+        {isTagged ? (
+          <Text style={styles.panelText}>You got tagged! Choose whether to hunt or spectate.</Text>
+        ) : canSeeMap ? (
           headstart ? (
             <Text style={styles.panelText}>
               The hiders are hiding. At the end of the head start you'll get their exact locations, then a fresh ping every{' '}
@@ -238,13 +257,15 @@ export function GameScreen({ game }: { game: GameState }) {
                             {h.connected ? '' : ' · offline'}
                           </Text>
                         </Pressable>
-                        <Button
-                          small
-                          title="Tag"
-                          color={close ? colors.hunter : colors.cardBorder}
-                          loading={tagging === h.id}
-                          onPress={() => doTag(h.id, h.name)}
-                        />
+                        {isHunter && (
+                          <Button
+                            small
+                            title="Tag"
+                            color={close ? colors.hunter : colors.cardBorder}
+                            loading={tagging === h.id}
+                            onPress={() => doTag(h.id, h.name)}
+                          />
+                        )}
                       </View>
                     );
                   })}
@@ -257,7 +278,9 @@ export function GameScreen({ game }: { game: GameState }) {
                     </View>
                   ))}
                   <Text style={styles.tip}>
-                    Find them in real life, get within {game.settings.tagRadiusM} m and press Tag. Their live GPS is checked.
+                    {isHunter
+                      ? `Find them in real life, get within ${game.settings.tagRadiusM} m and press Tag. Their live GPS is checked.`
+                      : "You're spectating: watch the pings and the hunters, but you can't tag anyone."}
                   </Text>
                 </ScrollView>
               )}
@@ -279,6 +302,39 @@ export function GameScreen({ game }: { game: GameState }) {
           </Text>
         )}
       </View>
+
+      {/* ---------- tagged: become hunter or spectator? ---------- */}
+      <Modal visible={isTagged} transparent animationType="fade" statusBarTranslucent>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalEmoji}>🎯</Text>
+            <Text style={styles.modalTitle}>You got tagged, become spectator/hunter?</Text>
+            <Text style={styles.modalBody}>
+              {taggedBy ? `${taggedBy} tagged you. ` : ''}Yes: join the hunters and help find everyone else.{'\n'}No: become a
+              spectator and watch the rest of the game.
+            </Text>
+            <View style={styles.modalButtons}>
+              <Button
+                title="No"
+                variant="outline"
+                color={colors.muted}
+                style={{ flex: 1 }}
+                loading={choosing === 'spectator'}
+                disabled={!!choosing}
+                onPress={() => choose('spectator')}
+              />
+              <Button
+                title="Yes"
+                color={colors.hunter}
+                style={{ flex: 1 }}
+                loading={choosing === 'hunter'}
+                disabled={!!choosing}
+                onPress={() => choose('hunter')}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -315,4 +371,10 @@ const styles = StyleSheet.create({
   hiderSub: { color: colors.muted, fontSize: 12 },
   tip: { color: colors.muted, fontSize: 12, marginTop: 8 },
   event: { color: colors.muted, fontSize: 12, fontStyle: 'italic' },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', alignItems: 'center', justifyContent: 'center', padding: 24 },
+  modalCard: { ...glass, backgroundColor: colors.card, borderRadius: 22, padding: 22, width: '100%', maxWidth: 400, gap: 12, alignItems: 'center' },
+  modalEmoji: { fontSize: 52 },
+  modalTitle: { color: colors.text, fontSize: 22, fontWeight: '900', textAlign: 'center' },
+  modalBody: { color: colors.muted, fontSize: 14, lineHeight: 20, textAlign: 'center' },
+  modalButtons: { flexDirection: 'row', gap: 12, alignSelf: 'stretch', marginTop: 6 },
 });
